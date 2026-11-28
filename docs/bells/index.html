@@ -1100,6 +1100,74 @@
   </div>
 </div>
 
+<!-- MODAL: EDIT PERFORMANCE -->
+<div class="modal-backdrop" id="editPerfModal">
+  <div class="modal">
+    <div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin-bottom:8px;">
+      <h3 style="margin:0;">Edit Performance</h3>
+      <span id="editPerfMetaInfo" style="font-size:12px;color:var(--muted);"></span>
+    </div>
+    <div class="form-grid">
+      <div class="form-field">
+        <label>Date (YYYY-MM-DD) *</label>
+        <input type="date" id="eDate" required>
+      </div>
+      <div class="form-field">
+        <label>Type of Performance *</label>
+        <select id="eMedium">
+          <option value="tower">Tower Bells</option>
+          <option value="hand">Handbells</option>
+        </select>
+      </div>
+      <div class="form-field">
+        <label>Place / Locality *</label>
+        <input type="text" id="ePlace" placeholder="e.g. Cambridge">
+      </div>
+      <div class="form-field">
+        <label>County</label>
+        <input type="text" id="eCounty" placeholder="e.g. Cambridgeshire">
+      </div>
+      <div class="form-field">
+        <label>Dedication (or Handbell Address) *</label>
+        <input type="text" id="eDedication" placeholder="e.g. St Mary the Great or 41, Haddon Crescent">
+      </div>
+      <div class="form-field">
+        <label>Tenor Weight &amp; Key</label>
+        <input type="text" id="eTenor" placeholder="e.g. 29-3-26 in D">
+      </div>
+      <div class="form-field">
+        <label>Association</label>
+        <input type="text" id="eAssoc" placeholder="e.g. Cambridge University Guild">
+      </div>
+      <div class="form-field">
+        <label>Duration</label>
+        <input type="text" id="eDuration" placeholder="e.g. 45m or 2h 56">
+      </div>
+      <div class="form-field">
+        <label>Changes</label>
+        <input type="number" id="eChanges" placeholder="e.g. 1260">
+      </div>
+      <div class="form-field">
+        <label>Method *</label>
+        <input type="text" id="eMethod" placeholder="e.g. Cambridge Surprise Major">
+      </div>
+      <div class="form-field full">
+        <label>Band (one per line: Bell Ringer [(C)]) *</label>
+        <textarea id="eBand" rows="6" placeholder="1 Clare E Moon&#10;2 Claire M Goodger&#10;3 Joel A Cairns&#10;4 John M Constable&#10;5 Thomas W Green (C)&#10;6 Charlotte D Linford"></textarea>
+      </div>
+      <div class="form-field full">
+        <label>Footnotes (one per line)</label>
+        <textarea id="eFootnotes" rows="2" placeholder="First in method: 4."></textarea>
+      </div>
+    </div>
+    <div id="editPerfError" style="color:#b91c1c;font-size:13px;margin-top:10px;"></div>
+    <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:16px;">
+      <button class="btn" onclick="closeModal('editPerfModal')">Cancel</button>
+      <button class="btn btn-primary" onclick="saveEditedPerformance()">Save Changes</button>
+    </div>
+  </div>
+</div>
+
 <!-- MODAL: IMPORT XML / HTML -->
 <div class="modal-backdrop" id="importModal">
   <div class="modal">
@@ -1196,7 +1264,7 @@ const firebaseConfig = {
 let firebaseApp = null, firebaseAuth = null, firestoreDb = null;
 let cloudPerfUnsubscribe = null, cloudAliasUnsubscribe = null;
 let cloudReady = false, cloudPerfLoaded = false, cloudAliasesLoaded = false;
-let cloudWriteBusy = false;
+let cloudWriteBusy = false, cloudWriteQueued = false;
 const CLOUD_PERFS_COLLECTION = "performances";
 const CLOUD_ALIASES_DOC = "settings/aliases";
 const CLOUD_PERF_STATE_DOC = "settings/performanceSync";
@@ -1251,23 +1319,28 @@ function initFirebaseCloud() {
 function renderAfterCloudLoad() { populateFilterDropdowns(); applyFilters(); }
 function setCloudStatus(message) { const el=document.getElementById("syncStatus"); if (el) el.textContent = message || (cloudReady ? `Cloud connected (${allPerformances.length} performances)` : "Connecting to cloud…"); }
 async function writePerformancesToCloud() {
-  if (!firestoreDb || !firebaseAuth?.currentUser || !isAdmin || cloudWriteBusy) return;
+  if (!firestoreDb || !firebaseAuth?.currentUser || !isAdmin) return;
+  if (cloudWriteBusy) {
+    cloudWriteQueued = true;
+    return;
+  }
   cloudWriteBusy = true;
   try {
-    const col = firestoreDb.collection(CLOUD_PERFS_COLLECTION);
-    const existing = await col.get();
-    const desired = new Map(allPerformances.map(p => [String(p.id), p]));
-    const batches = []; let batch = firestoreDb.batch(), count = 0;
-    existing.docs.forEach(d => { if (!desired.has(d.id)) { batch.delete(d.ref); count++; } });
-    desired.forEach((perf, id) => { batch.set(col.doc(id), perf); count++; });
-    // Firestore batch maximum is 500 operations; use conservative chunks via operations list.
-    const ops = []; existing.docs.forEach(d => { if (!desired.has(d.id)) ops.push({type:"delete",ref:d.ref}); });
-    desired.forEach((perf,id)=>ops.push({type:"set",ref:col.doc(id),data:perf}));
-    for (let i=0;i<ops.length;i+=400) { const b=firestoreDb.batch(); ops.slice(i,i+400).forEach(op=>op.type==="delete"?b.delete(op.ref):b.set(op.ref,op.data)); batches.push(b); }
-    for (const b of batches) await b.commit();
-    await firestoreDb.doc(CLOUD_PERF_STATE_DOC).set({initialized:true, updatedAt:firebase.firestore.FieldValue.serverTimestamp()});
-    cloudPerfSyncInitialized = true;
-    setCloudStatus(`Saved to cloud (${allPerformances.length} performances)`);
+    do {
+      cloudWriteQueued = false;
+      const col = firestoreDb.collection(CLOUD_PERFS_COLLECTION);
+      const existing = await col.get();
+      const desired = new Map(allPerformances.map(p => [String(p.id), p]));
+      const batches = [];
+      // Firestore batch maximum is 500 operations; use conservative chunks via operations list.
+      const ops = []; existing.docs.forEach(d => { if (!desired.has(d.id)) ops.push({type:"delete",ref:d.ref}); });
+      desired.forEach((perf,id)=>ops.push({type:"set",ref:col.doc(id),data:perf}));
+      for (let i=0;i<ops.length;i+=400) { const b=firestoreDb.batch(); ops.slice(i,i+400).forEach(op=>op.type==="delete"?b.delete(op.ref):b.set(op.ref,op.data)); batches.push(b); }
+      for (const b of batches) await b.commit();
+      await firestoreDb.doc(CLOUD_PERF_STATE_DOC).set({initialized:true, updatedAt:firebase.firestore.FieldValue.serverTimestamp()});
+      cloudPerfSyncInitialized = true;
+      setCloudStatus(`Saved to cloud (${allPerformances.length} performances)`);
+    } while (cloudWriteQueued);
   } catch(err) { console.error("Cloud performance save:",err); setCloudStatus("Cloud save failed: " + err.message); }
   finally { cloudWriteBusy = false; }
 }
@@ -1561,6 +1634,7 @@ let filteredPerformances = [];
 let manualAliases = {};
 let isAdmin = false;
 let pendingDeleteKeys = [];
+let editingPerfKey = null;
 let selectedPerfIds = new Set();
 let lastRenderedPerfKeys = [];
 let lastClickedPerfKey = null;
@@ -1676,7 +1750,7 @@ function loadState() {
 function savePerformances() {
   try { localStorage.setItem(STORAGE_KEY_PERFS, JSON.stringify(allPerformances)); } catch (e) {}
   // Cloud write only when Firebase-authenticated Admin is active.
-  writePerformancesToCloud();
+  return writePerformancesToCloud();
 }
 
 function computeFingerprint(p) {
@@ -1749,7 +1823,7 @@ function deduplicatePerformances(list) {
   }
   return unique;
 }
-// ... existing code ... -->
+
 function parseBellBoardXml(rawInput) {
   const parser = new DOMParser();
   let doc = parser.parseFromString(rawInput, "text/xml");
@@ -1802,14 +1876,14 @@ function parseBellBoardXml(rawInput) {
             const leftSide = dashSplit[1];
             if (!dedication) dedication = dashSplit[2];
             if (leftSide.includes(",")) {
-              const lParts = leftSide.split(",").map(s => s.trim()).filter(Boolean);
+              const lParts = leftSide.split(",").map(s => sanitizeText(s)).filter(Boolean);
               place = lParts[0] || "";
               if (!county && lParts.length >= 2) county = lParts.slice(1).join(", ");
             } else {
               place = leftSide;
             }
           } else if (rawPlaceText.includes(",")) {
-            const parts = rawPlaceText.split(",").map(s => s.trim()).filter(Boolean);
+            const parts = rawPlaceText.split(",").map(s => sanitizeText(s)).filter(Boolean);
             place = parts[0] || "";
             if (parts.length >= 3) {
               if (!county) county = parts[1] || "";
@@ -1855,7 +1929,7 @@ function parseBellBoardXml(rawInput) {
     const band = ringerNodes.map(rn => ({
       bell: rn.getAttribute("bell") || "",
       name: rn.textContent || "",
-      conductor: rn.getAttribute("conductor") === "true" || rn.hasAttribute("conductor")
+      conductor: rn.getAttribute("conductor") === "true" || (rn.hasAttribute("conductor") && rn.getAttribute("conductor") !== "false")
     }));
 
     const footnoteNodes = Array.from(node.getElementsByTagName("*")).filter(el => (el.localName || el.nodeName || "").toLowerCase() === "footnote");
@@ -2010,6 +2084,10 @@ function escapeHtml(str) {
     .replace(/'/g, "&#39;");
 }
 
+function escapeJsAttr(str) {
+  return escapeHtml(String(str ?? "").replace(/\\/g, "\\\\").replace(/'/g, "\\'"));
+}
+
 function switchTab(tabName) {
   document.querySelectorAll(".tab-btn").forEach(btn => {
     btn.classList.toggle("active", btn.dataset.tab === tabName);
@@ -2037,7 +2115,7 @@ function toggleAdminMode() {
   if (isAdmin) {
     isAdmin = false; document.body.classList.remove("is-admin");
     document.getElementById("btnAdminToggle").textContent = "Admin Login";
-    selectedPerfIds.clear(); renderPerformances();
+    selectedPerfIds.clear(); renderOverview(); renderPerformances();
     if (firebaseAuth && firebaseAuth.currentUser) firebaseAuth.signOut();
   } else {
     document.getElementById("adminEmailInput").value = "";
@@ -2055,7 +2133,7 @@ async function submitAdminLogin() {
     const credential = await firebaseAuth.signInWithEmailAndPassword(email, password);
     isAdmin = true; document.body.classList.add("is-admin");
     document.getElementById("btnAdminToggle").textContent = "Exit Admin";
-    closeModal("adminLoginModal"); renderAliasList(); renderPerformances();
+    closeModal("adminLoginModal"); renderAliasList(); renderOverview(); renderPerformances();
     // Migrate local performances only if cloud storage has never been initialized.
     const syncState = await firestoreDb.doc(CLOUD_PERF_STATE_DOC).get();
     const cloudSnap = await firestoreDb.collection(CLOUD_PERFS_COLLECTION).limit(1).get();
@@ -2293,7 +2371,7 @@ function renderOverview() {
   const yearRows = Array.from(byYear.values()).sort((a, b) => b.year.localeCompare(a.year));
   document.querySelector("#tblYears tbody").innerHTML = yearRows.map(r => `
     <tr>
-      <td><span class="clickable" onclick="setQuickFilter('fYear','${escapeHtml(r.year)}','performances')">${escapeHtml(r.year)}</span></td>
+      <td><span class="clickable" onclick="setQuickFilter('fYear','${escapeJsAttr(r.year)}','performances')">${escapeHtml(r.year)}</span></td>
       <td class="num"><strong>${r.total}</strong></td>
       <td class="num">${r.peals}</td>
       <td class="num">${r.qps}</td>
@@ -2338,7 +2416,7 @@ function renderBellRung() {
     const pct = Math.round((r.total / maxTotal) * 100);
     return `
       <tr>
-        <td><span class="clickable" onclick="setQuickFilter('fBell','${escapeHtml(r.bell)}','performances')">Bell ${escapeHtml(r.bell)}</span></td>
+        <td><span class="clickable" onclick="setQuickFilter('fBell','${escapeJsAttr(r.bell)}','performances')">Bell ${escapeHtml(r.bell)}</span></td>
         <td class="num"><strong>${r.total}</strong></td>
         <td class="num">${r.peals}</td>
         <td class="num">${r.qps}</td>
@@ -2355,6 +2433,7 @@ function renderBellRung() {
 
 function buildPerformanceCardHtml(p, allowSelect) {
   const key = getPerfUniqueKey(p);
+  const keyAttr = escapeJsAttr(key);
   const isSelected = selectedPerfIds.has(key);
   const cat = getLengthCategory(p);
   const badgeClass = cat === "peal" ? "badge-peal" : (cat === "qp" ? "badge-qp" : "badge-other");
@@ -2373,7 +2452,7 @@ function buildPerformanceCardHtml(p, allowSelect) {
     const condTag = b.conductor ? " <strong>(C)</strong>" : "";
     const nameHtml = isTarget
       ? `<span>${escapeHtml(canon)}${condTag}</span>`
-      : `<span class="clickable" onclick="setQuickFilter('fRinger','${escapeHtml(canon)}','performances')">${escapeHtml(canon)}</span>${condTag}`;
+      : `<span class="clickable" onclick="setQuickFilter('fRinger','${escapeJsAttr(canon)}','performances')">${escapeHtml(canon)}</span>${condTag}`;
     return `<div class="ringer-row"><span class="ringer-bell">${escapeHtml(b.bell)}</span><span class="ringer-name">${nameHtml}</span></div>`;
   };
 
@@ -2384,11 +2463,11 @@ function buildPerformanceCardHtml(p, allowSelect) {
     <div class="perf-card ${isSelected && allowSelect ? "selected" : ""}">
       <div class="perf-top">
         <div class="perf-top-left">
-          ${allowSelect && isAdmin ? `<input type="checkbox" class="perf-select-cb" ${isSelected ? "checked" : ""} onclick="handlePerfCheckboxClick(event, '${escapeHtml(key)}')">` : ""}
+          ${allowSelect && isAdmin ? `<input type="checkbox" class="perf-select-cb" ${isSelected ? "checked" : ""} onclick="handlePerfCheckboxClick(event, '${keyAttr}')">` : ""}
           <div>
-            ${p.association ? `<div class="perf-assoc"><span class="clickable" onclick="setQuickFilter('fAssoc','${escapeHtml(p.association)}','performances')">${escapeHtml(p.association)}</span></div>` : ""}
+            ${p.association ? `<div class="perf-assoc"><span class="clickable" onclick="setQuickFilter('fAssoc','${escapeJsAttr(p.association)}','performances')">${escapeHtml(p.association)}</span></div>` : ""}
             <div class="perf-place">
-              <span class="clickable" onclick="setQuickFilter('fTower','${escapeHtml(tKey)}','performances')">${escapeHtml(tLabel)}</span>
+              <span class="clickable" onclick="setQuickFilter('fTower','${escapeJsAttr(tKey)}','performances')">${escapeHtml(tLabel)}</span>
               ${p.county ? `<span style="font-weight:400;color:var(--muted);font-size:14px;"> (${escapeHtml(p.county)})</span>` : ""}
             </div>
             <div class="perf-meta">
@@ -2402,7 +2481,7 @@ function buildPerformanceCardHtml(p, allowSelect) {
           <span class="badge ${badgeClass}">${badgeLabel}</span>
           ${p.medium === "hand" ? `<span class="badge badge-hand">Handbells</span>` : ""}
           ${isRealBbId ? `<a class="btn btn-sm" href="https://bb.ringingworld.co.uk/view.php?id=${encodeURIComponent(bbNumericId)}" target="_blank" rel="noopener">BellBoard ↗</a>` : ""}
-          ${isAdmin ? `<button class="btn btn-sm btn-delete" onclick="requestDeleteSingle('${escapeHtml(key)}')">Delete</button>` : ""}
+          ${isAdmin ? `<button class="btn btn-sm" onclick="openEditPerformanceModal('${keyAttr}')">Edit</button><button class="btn btn-sm btn-delete" onclick="requestDeleteSingle('${keyAttr}')">Delete</button>` : ""}
         </div>
       </div>
       <div class="perf-method">${p.changes ? `${p.changes} ` : ""}${escapeHtml(p.method)}</div>
@@ -2538,6 +2617,98 @@ function confirmDeletePerformances() {
   closeModal("deleteConfirmModal");
 }
 
+function openEditPerformanceModal(key) {
+  const perf = allPerformances.find(p => getPerfUniqueKey(p) === key);
+  if (!perf) return;
+  editingPerfKey = key;
+
+  document.getElementById("eDate").value = perf.date || "";
+  document.getElementById("eMedium").value = perf.medium || "tower";
+  document.getElementById("ePlace").value = perf.place || "";
+  document.getElementById("eCounty").value = perf.county || "";
+  document.getElementById("eDedication").value = perf.dedication || "";
+  document.getElementById("eTenor").value = perf.tenor || "";
+  document.getElementById("eAssoc").value = perf.association || "";
+  document.getElementById("eDuration").value = perf.duration || "";
+  document.getElementById("eChanges").value = perf.changes || "";
+  document.getElementById("eMethod").value = perf.method || "";
+  document.getElementById("eBand").value = (perf.band || [])
+    .map(b => `${b.bell ? b.bell + " " : ""}${b.name}${b.conductor ? " (C)" : ""}`)
+    .join("\n");
+  document.getElementById("eFootnotes").value = (perf.footnotes || []).join("\n");
+  document.getElementById("editPerfError").textContent = "";
+  document.getElementById("editPerfMetaInfo").textContent = perf.id ? `ID: ${perf.id}` : "";
+
+  openModal("editPerfModal");
+}
+
+function saveEditedPerformance() {
+  const errEl = document.getElementById("editPerfError");
+  const idx = allPerformances.findIndex(p => getPerfUniqueKey(p) === editingPerfKey);
+  if (idx === -1) {
+    errEl.textContent = "Could not find performance to update.";
+    return;
+  }
+
+  const date = document.getElementById("eDate").value;
+  const medium = document.getElementById("eMedium").value;
+  const place = sanitizeText(document.getElementById("ePlace").value);
+  const county = sanitizeText(document.getElementById("eCounty").value);
+  const dedication = sanitizeText(document.getElementById("eDedication").value);
+  const tenor = sanitizeText(document.getElementById("eTenor").value);
+  const association = sanitizeText(document.getElementById("eAssoc").value);
+  const duration = sanitizeText(document.getElementById("eDuration").value);
+  const changes = parseInt(document.getElementById("eChanges").value || "0", 10) || 0;
+  const method = sanitizeText(document.getElementById("eMethod").value);
+  const bandLines = document.getElementById("eBand").value.split("\n").map(l => l.trim()).filter(Boolean);
+  const footnotes = document.getElementById("eFootnotes").value.split("\n").map(l => sanitizeText(l)).filter(Boolean);
+
+  if (!date || !place || !method || !bandLines.length) {
+    errEl.textContent = "Please fill in Date, Place, Method, and at least one Band line.";
+    return;
+  }
+
+  const band = bandLines.map(line => {
+    const conductor = /\(c\)/i.test(line);
+    const noCond = line.replace(/\(c\)/ig, "").trim();
+    const m = noCond.match(/^([\d-]+)\s+(.+)$/);
+    if (m) return { bell: m[1], name: sanitizeText(m[2]), conductor };
+    return { bell: "", name: sanitizeText(noCond), conductor };
+  });
+
+  const loc = normalizePerformanceLocation({ place, county, dedication });
+  const existing = allPerformances[idx];
+  const updatedPerf = {
+    ...existing,
+    id: existing.id || `manual-${Date.now()}`,
+    association,
+    place: loc.place,
+    county: loc.county,
+    dedication: loc.dedication,
+    date,
+    duration,
+    tenor,
+    changes,
+    method,
+    medium,
+    band,
+    footnotes
+  };
+
+  allPerformances[idx] = updatedPerf;
+  const newKey = getPerfUniqueKey(updatedPerf);
+  if (selectedPerfIds.has(editingPerfKey)) {
+    selectedPerfIds.delete(editingPerfKey);
+    selectedPerfIds.add(newKey);
+  }
+  editingPerfKey = null;
+
+  savePerformances();
+  populateFilterDropdowns();
+  applyFilters();
+  closeModal("editPerfModal");
+}
+
 function sortTable(tableKey, colKey) {
   const st = tableSortState[tableKey];
   if (st.key === colKey) st.dir *= -1;
@@ -2589,7 +2760,7 @@ function renderRingersTables() {
 
   document.querySelector("#tblRingers tbody").innerHTML = rRows.map(r => `
     <tr>
-      <td><span class="clickable" onclick="setQuickFilter('fRinger','${escapeHtml(r.name)}','performances')">${escapeHtml(r.name)}</span></td>
+      <td><span class="clickable" onclick="setQuickFilter('fRinger','${escapeJsAttr(r.name)}','performances')">${escapeHtml(r.name)}</span></td>
       <td class="num"><strong>${r.total}</strong></td>
       <td class="num">${r.peals}</td>
       <td class="num">${r.qps}</td>
@@ -2606,7 +2777,7 @@ function renderRingersTables() {
 
   document.querySelector("#tblConductors tbody").innerHTML = cRows.map(c => `
     <tr>
-      <td><span class="clickable" onclick="setQuickFilter('fConductor','${escapeHtml(c.name)}','performances')">${escapeHtml(c.name)}</span></td>
+      <td><span class="clickable" onclick="setQuickFilter('fConductor','${escapeJsAttr(c.name)}','performances')">${escapeHtml(c.name)}</span></td>
       <td class="num"><strong>${c.total}</strong></td>
       <td class="num">${c.peals}</td>
       <td class="num">${c.qps}</td>
@@ -2651,7 +2822,7 @@ function renderTowersAssocTables() {
 
   document.querySelector("#tblTowers tbody").innerHTML = tRows.map(t => `
     <tr>
-      <td><span class="clickable" onclick="setQuickFilter('fTower','${escapeHtml(t.key)}','performances')">${escapeHtml(t.label)}</span></td>
+      <td><span class="clickable" onclick="setQuickFilter('fTower','${escapeJsAttr(t.key)}','performances')">${escapeHtml(t.label)}</span></td>
       <td class="num"><strong>${t.total}</strong></td>
       <td class="num">${t.peals}</td>
       <td class="num">${t.qps}</td>
@@ -2667,7 +2838,7 @@ function renderTowersAssocTables() {
 
   document.querySelector("#tblAssocs tbody").innerHTML = aRows.map(a => `
     <tr>
-      <td><span class="clickable" onclick="setQuickFilter('fAssoc','${escapeHtml(a.name)}','performances')">${escapeHtml(a.name)}</span></td>
+      <td><span class="clickable" onclick="setQuickFilter('fAssoc','${escapeJsAttr(a.name)}','performances')">${escapeHtml(a.name)}</span></td>
       <td class="num"><strong>${a.total}</strong></td>
       <td class="num">${a.peals}</td>
       <td class="num">${a.qps}</td>
@@ -2730,7 +2901,7 @@ function renderCirclingMatrix() {
       } else {
         const cnt = r.counts[b] || 0;
         if (cnt > 0) {
-          cells += `<td class="matrix-cell cell-hit" onclick="filterByTowerAndBell('${escapeHtml(r.key)}','${b}')">${cnt}</td>`;
+          cells += `<td class="matrix-cell cell-hit" onclick="filterByTowerAndBell('${escapeJsAttr(r.key)}','${b}')">${cnt}</td>`;
         } else {
           cells += `<td class="matrix-cell cell-miss">0</td>`;
         }
@@ -2738,7 +2909,7 @@ function renderCirclingMatrix() {
     }
     return `
       <tr>
-        <td><span class="clickable" onclick="setQuickFilter('fTower','${escapeHtml(r.key)}','performances')">${escapeHtml(r.label)}</span></td>
+        <td><span class="clickable" onclick="setQuickFilter('fTower','${escapeJsAttr(r.key)}','performances')">${escapeHtml(r.label)}</span></td>
         <td class="num">${r.maxBells}</td>
         <td class="num">${r.rungBells}/${r.maxBells}</td>
         <td><span class="badge ${r.circled ? "badge-peal" : "badge-other"}">${r.circled ? "Circled" : "In Progress"}</span></td>
@@ -2835,7 +3006,7 @@ function renderAliasList() {
   const wrap = document.getElementById("aliasListWrap");
   if (!wrap) return;
   wrap.innerHTML = Object.entries(manualAliases).map(([from, to]) => `
-    <span class="chip">${escapeHtml(from)} &rarr; ${escapeHtml(to)} <button onclick="removeAlias('${escapeHtml(from)}')" title="Remove rule">&times;</button></span>
+    <span class="chip">${escapeHtml(from)} &rarr; ${escapeHtml(to)} <button onclick="removeAlias('${escapeJsAttr(from)}')" title="Remove rule">&times;</button></span>
   `).join("");
 }
 
@@ -2926,41 +3097,160 @@ function mergeImportedPerformances(imported) {
   document.getElementById("syncStatus").textContent = `Imported (+${added} new, ${allPerformances.length} total)`;
 }
 
-async function syncBellBoard(manualTrigger) {
-  const statusEl = document.getElementById("syncStatus");
-  statusEl.textContent = "Syncing BellBoard...";
-  const targetUrl = "https://bb.ringingworld.co.uk/export.php?fmt=xml&ringer=thomas+w+green&pagesize=2000";
-  const proxies = [
-    targetUrl,
-    `https://api.allorigins.win/raw?url=${encodeURIComponent(targetUrl)}`,
-    `https://corsproxy.io/?${encodeURIComponent(targetUrl)}`
-  ];
+let syncInProgress = false;
 
-  for (const url of proxies) {
-    try {
-      const resp = await fetch(url);
-      if (!resp.ok) continue;
-      const text = await resp.text();
-      const parsed = parseBellBoardXml(text);
-      if (parsed.length) {
-        const before = allPerformances.length;
-        allPerformances = deduplicatePerformances([...allPerformances, ...parsed]);
-        savePerformances();
-        populateFilterDropdowns();
-        applyFilters();
-        const added = allPerformances.length - before;
-        statusEl.textContent = `Synced (${allPerformances.length} total)`;
-        if (added > 0) {
-          const banner = document.getElementById("newPerfBanner");
-          document.getElementById("newPerfText").textContent = `${added} new performance(s) synced from BellBoard!`;
-          banner.classList.add("show");
-        }
-        return;
+async function fetchWithTimeout(url, options = {}, timeoutMs = 15000) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(url, { ...options, signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+function getBellBoardProxyStrategies(targetUrl) {
+  const encoded = encodeURIComponent(targetUrl);
+  return [
+    {
+      name: "allorigins-get",
+      buildUrl: () => `https://api.allorigins.win/get?url=${encoded}`,
+      extract: async (resp) => {
+        const data = await resp.json();
+        return data && typeof data.contents === "string" ? data.contents : "";
       }
+    },
+    {
+      name: "codetabs",
+      buildUrl: () => `https://api.codetabs.com/v1/proxy?quest=${encoded}`,
+      extract: async (resp) => await resp.text()
+    },
+    {
+      name: "allorigins-raw",
+      buildUrl: () => `https://api.allorigins.win/raw?url=${encoded}`,
+      extract: async (resp) => await resp.text()
+    },
+    {
+      name: "corsproxy-url",
+      buildUrl: () => `https://corsproxy.io/?url=${encoded}`,
+      extract: async (resp) => await resp.text()
+    },
+    {
+      name: "thingproxy",
+      buildUrl: () => `https://thingproxy.freeboard.io/fetch/${targetUrl}`,
+      extract: async (resp) => await resp.text()
+    },
+    {
+      name: "cors-lol",
+      buildUrl: () => `https://api.cors.lol/?url=${encoded}`,
+      extract: async (resp) => await resp.text()
+    },
+    {
+      name: "direct",
+      buildUrl: () => targetUrl,
+      extract: async (resp) => await resp.text()
+    }
+  ];
+}
+
+async function fetchBellBoardXmlPage(page, preferredStrategyName) {
+  const targetUrl = `https://bb.ringingworld.co.uk/export.php?fmt=xml&ringer=thomas+w+green&pagesize=200&page=${page}`;
+  const strategies = getBellBoardProxyStrategies(targetUrl);
+  if (preferredStrategyName) {
+    strategies.sort((a, b) => (a.name === preferredStrategyName ? -1 : b.name === preferredStrategyName ? 1 : 0));
+  }
+
+  for (const strategy of strategies) {
+    try {
+      const resp = await fetchWithTimeout(strategy.buildUrl(), {}, 15000);
+      if (!resp.ok) continue;
+      const text = await strategy.extract(resp);
+      if (!text || (!text.includes("<performances") && !text.includes("<performance"))) continue;
+      const parsed = parseBellBoardXml(text);
+      return { ok: true, parsed, strategyName: strategy.name };
     } catch (e) {}
   }
 
-  statusEl.textContent = manualTrigger ? "Offline / CORS blocked (Use Import XML)" : `Ready (${allPerformances.length} cached)`;
+  return { ok: false, parsed: [], strategyName: null };
+}
+
+async function syncBellBoard(manualTrigger) {
+  if (syncInProgress) return;
+  syncInProgress = true;
+  const statusEl = document.getElementById("syncStatus");
+  const syncBtn = document.getElementById("btnSyncNow");
+  if (syncBtn) syncBtn.disabled = true;
+
+  try {
+    statusEl.textContent = "Syncing BellBoard...";
+    const existingKeysBefore = new Set(allPerformances.map(getPerfUniqueKey));
+    const collected = [];
+    const seenIdsThisRun = new Set();
+    let workingStrategy = null;
+    let fetchedAnyPage = false;
+
+    for (let page = 1; page <= 25; page++) {
+      if (page > 1) statusEl.textContent = `Syncing BellBoard (page ${page})...`;
+      const res = await fetchBellBoardXmlPage(page, workingStrategy);
+      if (!res.ok) {
+        if (page === 1) break;
+        else break;
+      }
+      fetchedAnyPage = true;
+      workingStrategy = res.strategyName;
+
+      if (!res.parsed.length) break;
+
+      let newOnThisPage = 0;
+      for (const item of res.parsed) {
+        const k = getPerfUniqueKey(item);
+        if (!seenIdsThisRun.has(k)) {
+          seenIdsThisRun.add(k);
+          collected.push(item);
+          newOnThisPage++;
+        }
+      }
+
+      // Stop if no unseen performances were returned (prevents duplicate looping) or fewer than a full page
+      if (newOnThisPage === 0 || res.parsed.length < 100) break;
+    }
+
+    if (fetchedAnyPage && collected.length) {
+      const before = allPerformances.length;
+      allPerformances = deduplicatePerformances([...allPerformances, ...collected]);
+      const added = allPerformances.length - before;
+
+      await savePerformances();
+      populateFilterDropdowns();
+      applyFilters();
+
+      const cloudNote = (firestoreDb && firebaseAuth?.currentUser && isAdmin) ? " · Cloud synced" : "";
+      statusEl.textContent = added > 0
+        ? `Synced +${added} new (${allPerformances.length} total)${cloudNote}`
+        : `Synced (${allPerformances.length} total)${cloudNote}`;
+
+      if (added > 0) {
+        const newlyAddedPerfs = allPerformances.filter(p => !existingKeysBefore.has(getPerfUniqueKey(p)));
+        const banner = document.getElementById("newPerfBanner");
+        document.getElementById("newPerfText").textContent = `${added} new performance(s) synced from BellBoard!`;
+
+        const recipient = document.getElementById("emailRecipient")?.value.trim() || "thomaswilliamgreen18@gmail.com";
+        const subject = encodeURIComponent(`BellBoard Sync: ${added} New Performance(s)`);
+        const summaryLines = newlyAddedPerfs.map(p => `- ${p.date}: ${getTowerLabel(p)} — ${p.changes || ""} ${p.method}`).join("\n");
+        const body = encodeURIComponent(`The following new performance(s) were synced for ${TARGET_RINGER}:\n\n${summaryLines}`);
+        const mailtoLink = document.getElementById("mailtoFallbackLink");
+        if (mailtoLink) mailtoLink.href = `mailto:${recipient}?subject=${subject}&body=${body}`;
+
+        banner.classList.add("show");
+      }
+      return;
+    }
+
+    statusEl.textContent = manualTrigger ? "Offline / CORS blocked (Use Import XML)" : `Ready (${allPerformances.length} cached)`;
+  } finally {
+    syncInProgress = false;
+    if (syncBtn) syncBtn.disabled = false;
+  }
 }
 
 function loadEmailConfig() {

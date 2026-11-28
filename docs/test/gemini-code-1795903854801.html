@@ -1,0 +1,806 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex, nofollow, noarchive, nosnippet, noimageindex">
+<meta name="googlebot" content="noindex, nofollow, noarchive, nosnippet">
+<title>Bells</title>
+<style>
+  :root {
+    --bg: #faf8f5;
+    --surface: #ffffff;
+    --surface-2: #f3efe8;
+    --border: #dfd8cc;
+    --text: #1e242b;
+    --muted: #5d6670;
+    --accent: #9a5b13;
+    --accent-soft: #f5eadc;
+    --peal: #7a2e1d;
+    --peal-bg: #f9eae6;
+    --qp: #1f5673;
+    --qp-bg: #e6f0f5;
+    --other: #4a5a43;
+    --other-bg: #ebf0e8;
+    --ok: #26643a;
+    --radius: 8px;
+    --shadow: 0 1px 3px rgba(30,36,43,0.06);
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    line-height: 1.5;
+    font-size: 14px;
+  }
+  h1, h2, h3, .serif { font-family: Georgia, "Palatino Linotype", "Book Antiqua", Palatino, serif; }
+  header {
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+    padding: 16px 24px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  header h1 {
+    margin: 0;
+    font-size: 22px;
+    font-weight: 700;
+    color: var(--text);
+    letter-spacing: -0.01em;
+  }
+  .header-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+  }
+  .status-pill {
+    font-size: 12px;
+    color: var(--muted);
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    padding: 5px 10px;
+    border-radius: 999px;
+  }
+  button, select, input, textarea {
+    font-family: inherit;
+    font-size: 13px;
+  }
+  .btn {
+    background: var(--surface);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 6px 12px;
+    cursor: pointer;
+    font-weight: 500;
+    transition: all 0.15s ease;
+    text-decoration: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+  }
+  .btn:hover { background: var(--surface-2); border-color: #c8beae; }
+  .btn-primary {
+    background: var(--accent);
+    color: #fff;
+    border-color: var(--accent);
+  }
+  .btn-primary:hover { background: #814b0e; border-color: #814b0e; }
+  .btn-delete {
+    background: #fef2f2;
+    color: #991b1b;
+    border-color: #fecaca;
+  }
+  .btn-delete:hover {
+    background: #fee2e2;
+    border-color: #f87171;
+  }
+  .btn-delete-solid {
+    background: #b91c1c;
+    color: #fff;
+    border-color: #b91c1c;
+  }
+  .btn-delete-solid:hover {
+    background: #991b1b;
+    border-color: #991b1b;
+  }
+  .btn:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+    pointer-events: none;
+  }
+  .btn-sm { padding: 4px 8px; font-size: 12px; }
+
+  .container { max-width: 1360px; margin: 0 auto; padding: 18px 24px 48px; }
+
+  /* KPI Strip */
+  .kpi-grid {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 12px;
+    margin-bottom: 16px;
+  }
+  @media (max-width: 900px) { .kpi-grid { grid-template-columns: repeat(2, 1fr); } }
+  .kpi-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 12px 16px;
+    box-shadow: var(--shadow);
+  }
+  .kpi-label { font-size: 11px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); font-weight: 600; }
+  .kpi-val { font-size: 24px; font-weight: 700; font-variant-numeric: tabular-nums; margin-top: 4px; color: var(--text); }
+  .kpi-sub { font-size: 11px; color: var(--muted); margin-top: 2px; }
+
+  /* Filter Bar */
+  .filter-bar {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 14px 16px;
+    margin-bottom: 16px;
+    box-shadow: var(--shadow);
+  }
+  .filter-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(175px, 1fr));
+    gap: 10px;
+    align-items: end;
+  }
+  .filter-group label {
+    display: block;
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--muted);
+    margin-bottom: 4px;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+  }
+  .filter-group select, .filter-group input {
+    width: 100%;
+    padding: 6px 8px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    background: var(--bg);
+    color: var(--text);
+  }
+  .active-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 10px;
+    align-items: center;
+  }
+  .chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    background: var(--accent-soft);
+    color: var(--accent);
+    border: 1px solid #e6cfa9;
+    border-radius: 999px;
+    padding: 3px 10px;
+    font-size: 12px;
+    font-weight: 500;
+  }
+  .chip button {
+    background: none;
+    border: none;
+    color: inherit;
+    cursor: pointer;
+    font-weight: 700;
+    padding: 0;
+    line-height: 1;
+  }
+
+  /* Nav Tabs */
+  .tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    border-bottom: 1px solid var(--border);
+    margin-bottom: 18px;
+  }
+  .tab-btn {
+    background: transparent;
+    border: 1px solid transparent;
+    border-bottom: none;
+    border-radius: 6px 6px 0 0;
+    padding: 9px 15px;
+    cursor: pointer;
+    font-weight: 600;
+    color: var(--muted);
+    margin-bottom: -1px;
+  }
+  .tab-btn:hover { color: var(--text); background: var(--surface-2); }
+  .tab-btn.active {
+    background: var(--surface);
+    color: var(--accent);
+    border-color: var(--border);
+    border-bottom-color: var(--surface);
+  }
+  .tab-panel { display: none; }
+  .tab-panel.active { display: block; }
+
+  /* Cards & Tables */
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 16px 18px;
+    margin-bottom: 16px;
+    box-shadow: var(--shadow);
+  }
+  .card-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin-bottom: 12px;
+  }
+  .card-title { margin: 0; font-size: 17px; font-weight: 700; }
+  .two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  @media (max-width: 900px) { .two-col { grid-template-columns: 1fr; } }
+
+  .table-wrap { overflow-x: auto; }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-variant-numeric: tabular-nums;
+  }
+  th, td {
+    text-align: left;
+    padding: 8px 10px;
+    border-bottom: 1px solid var(--border);
+    font-size: 13px;
+  }
+  th {
+    background: var(--surface-2);
+    font-weight: 600;
+    color: var(--muted);
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    cursor: pointer;
+    user-select: none;
+    white-space: nowrap;
+  }
+  th:hover { color: var(--text); }
+  tr:hover td { background: #fcfaf7; }
+  td.num, th.num { text-align: right; }
+  .clickable {
+    color: var(--accent);
+    cursor: pointer;
+    text-decoration: none;
+    font-weight: 500;
+  }
+  .clickable:hover { text-decoration: underline; }
+
+  /* Badges */
+  .badge {
+    display: inline-block;
+    padding: 2px 8px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 600;
+    white-space: nowrap;
+  }
+  .badge-peal { background: var(--peal-bg); color: var(--peal); }
+  .badge-qp { background: var(--qp-bg); color: var(--qp); }
+  .badge-other { background: var(--other-bg); color: var(--other); }
+  .badge-hand { background: #efe9f5; color: #56327a; }
+
+  /* Performance List */
+  .perf-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 14px 18px;
+    margin-bottom: 12px;
+    box-shadow: var(--shadow);
+    transition: border-color 0.15s ease, background-color 0.15s ease;
+  }
+  .perf-card.selected {
+    border-color: #dc2626;
+    background: #fffafa;
+  }
+  .perf-top {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 10px;
+    margin-bottom: 4px;
+  }
+  .perf-top-left {
+    flex: 1;
+    min-width: 220px;
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+  }
+  .perf-select-cb {
+    margin-top: 3px;
+    width: 16px;
+    height: 16px;
+    accent-color: #b91c1c;
+    cursor: pointer;
+    flex-shrink: 0;
+  }
+  .perf-top-right {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    align-items: center;
+    justify-content: flex-end;
+    flex-shrink: 0;
+  }
+  .bulk-toolbar {
+    background: #fff8f8;
+    border: 1px solid #fecaca;
+    border-radius: var(--radius);
+    padding: 10px 14px;
+    margin-bottom: 12px;
+    display: none;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+  body.is-admin .bulk-toolbar {
+    display: flex;
+  }
+  .bulk-toolbar-group {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+  }
+  .bulk-count-pill {
+    background: #fee2e2;
+    color: #991b1b;
+    border: 1px solid #fca5a5;
+    border-radius: 999px;
+    padding: 3px 10px;
+    font-size: 12px;
+    font-weight: 600;
+  }
+  .delete-preview-list {
+    max-height: 240px;
+    overflow-y: auto;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 8px 12px;
+    margin-bottom: 16px;
+    font-size: 13px;
+  }
+  .delete-preview-item {
+    padding: 6px 0;
+    border-bottom: 1px solid var(--border);
+  }
+  .delete-preview-item:last-child {
+    border-bottom: none;
+  }
+  .perf-assoc { font-size: 12px; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: 0.03em; }
+  .perf-place { font-size: 16px; font-weight: 700; color: var(--text); }
+  .perf-meta { font-size: 13px; color: var(--muted); margin-bottom: 6px; }
+  .perf-method { font-size: 16px; font-weight: 700; margin-bottom: 8px; color: var(--text); }
+  .perf-band {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0 24px;
+    margin: 8px 0;
+    padding: 8px 12px;
+    background: var(--bg);
+    border-radius: 6px;
+    border: 1px solid var(--border);
+  }
+  @media (max-width: 600px) {
+    .perf-band {
+      grid-template-columns: 1fr;
+      gap: 4px 0;
+    }
+  }
+  .ringer-col {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 0;
+  }
+  .ringer-row {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    font-size: 13px;
+    min-width: 0;
+  }
+  .ringer-bell {
+    color: var(--muted);
+    width: 30px;
+    text-align: right;
+    flex-shrink: 0;
+    font-variant-numeric: tabular-nums;
+    font-weight: 500;
+  }
+  .ringer-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .perf-footnotes { font-size: 13px; color: var(--text); margin-top: 6px; }
+  .perf-footnotes div { margin-top: 2px; }
+
+  /* Bell Rung Bars */
+  .bar-track {
+    background: var(--surface-2);
+    border-radius: 4px;
+    height: 16px;
+    width: 100%;
+    overflow: hidden;
+  }
+  .bar-fill {
+    background: var(--accent);
+    height: 100%;
+    border-radius: 4px;
+    transition: width 0.25s ease;
+  }
+
+  /* Tower Circling Matrix */
+  .matrix-cell {
+    text-align: center;
+    min-width: 34px;
+    font-size: 12px;
+    font-weight: 600;
+    padding: 6px 4px;
+  }
+  .cell-hit {
+    background: #e5f2e9;
+    color: var(--ok);
+    cursor: pointer;
+    border-radius: 4px;
+  }
+  .cell-hit:hover { background: #cfe8d7; }
+  .cell-miss {
+    background: #f9ecec;
+    color: #a63a3a;
+    border-radius: 4px;
+  }
+  .cell-na { color: #ccc; }
+
+  /* Year Circling Heatmap */
+  .cal-grid {
+    display: grid;
+    grid-template-columns: 48px repeat(31, minmax(22px, 1fr));
+    gap: 2px;
+    font-size: 11px;
+    overflow-x: auto;
+  }
+  .cal-head { text-align: center; color: var(--muted); font-weight: 600; padding: 3px 0; }
+  .cal-month { font-weight: 700; color: var(--muted); display: flex; align-items: center; }
+  .cal-day {
+    aspect-ratio: 1;
+    min-height: 22px;
+    border-radius: 3px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 10px;
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--muted);
+  }
+  .cal-day.invalid { background: transparent; border-color: transparent; }
+  .cal-day.hit-1 { background: #f2dec0; color: var(--text); border-color: #dfc092; cursor: pointer; font-weight: 600; }
+  .cal-day.hit-2 { background: #d99b4e; color: #fff; border-color: #c28336; cursor: pointer; font-weight: 700; }
+  .cal-day.hit-3 { background: #9a5b13; color: #fff; border-color: #7d480c; cursor: pointer; font-weight: 700; }
+
+  /* Modals & Admin */
+  .modal-backdrop {
+    position: fixed;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.5);
+    display: none;
+    align-items: center;
+    justify-content: center;
+    z-index: 1000;
+    padding: 16px;
+  }
+  .modal-backdrop.open { display: flex; }
+  .modal {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    max-width: 680px;
+    width: 100%;
+    max-height: 90vh;
+    overflow-y: auto;
+    padding: 20px 24px;
+    box-shadow: 0 12px 32px rgba(0,0,0,0.18);
+  }
+  .modal h3 { margin-top: 0; font-size: 19px; }
+  .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  @media (max-width: 640px) { .form-grid { grid-template-columns: 1fr; } }
+  .form-field { display: flex; flex-direction: column; gap: 4px; }
+  .form-field.full { grid-column: 1 / -1; }
+  .form-field label { font-size: 12px; font-weight: 600; color: var(--muted); }
+  .form-field input, .form-field select, .form-field textarea {
+    padding: 7px 9px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    background: var(--bg);
+    color: var(--text);
+  }
+  .admin-only { display: none !important; }
+  body.is-admin .admin-only { display: inline-flex !important; }
+  body.is-admin .admin-block { display: block !important; }
+  .admin-block { display: none !important; }
+
+  .banner {
+    background: #eef7f0;
+    border: 1px solid #b8dec2;
+    color: #1e5631;
+    padding: 10px 16px;
+    border-radius: var(--radius);
+    margin-bottom: 14px;
+    display: none;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  .banner.show { display: flex; }
+
+  .tower-map {
+    width: 100%;
+    height: min(72vh, 720px);
+    min-height: 440px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--bg);
+    z-index: 0;
+  }
+  .map-note, .map-status { color: var(--muted); font-size: 13px; margin: 8px 0 12px; }
+  .tower-bell-marker {
+    display: flex; align-items: center; justify-content: center;
+    width: 38px; height: 38px; border-radius: 50%;
+    background: #8c5317; color: #fff; border: 2px solid #fff;
+    box-shadow: 0 1px 5px rgba(0,0,0,.35); font-weight: 800; font-size: 12px;
+  }
+  .tower-popup-title { font-weight: 700; font-size: 14px; }
+  .tower-popup-detail { margin-top: 3px; color: #5d6670; }
+  .step-box {
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 10px 12px;
+    margin-bottom: 12px;
+    font-size: 13px;
+  }
+  .code-snippet {
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 8px 10px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-size: 11px;
+    white-space: pre-wrap;
+    word-break: break-all;
+    margin: 6px 0;
+  }
+  #cloudBootOverlay { position:fixed; inset:0; z-index:99999; display:flex; align-items:center; justify-content:center; background:var(--bg, #fff); color:var(--text, #222); font-size:16px; font-weight:600; }
+  #cloudBootOverlay.hidden { display:none; }
+</style>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+
+</head>
+<body>
+<div id="cloudBootOverlay">Loading performances from cloud…</div>
+
+<header>
+  <div>
+    <h1>Thomas W Green</h1>
+  </div>
+  <div class="header-actions">
+    <span class="status-pill" id="syncStatus">Ready</span>
+    <button class="btn btn-primary admin-only" id="btnSyncNow" onclick="syncBellBoard(true)">Sync Now</button>
+    <button class="btn admin-only" onclick="openModal('manualModal')">+ Add Performance</button>
+    <button class="btn admin-only" onclick="openModal('importModal')">Import XML</button>
+    <button class="btn" onclick="openModal('emailModal')">Email Alerts</button>
+    <button class="btn" id="btnAdminToggle" onclick="toggleAdminMode()">Admin Login</button>
+  </div>
+</header>
+
+<div class="container">
+  <div class="banner" id="newPerfBanner">
+    <span id="newPerfText">New performances synced!</span>
+    <div style="display:flex;gap:8px;">
+      <a class="btn btn-sm btn-primary" id="mailtoFallbackLink" href="#">Draft Email Notification</a>
+      <button class="btn btn-sm" onclick="document.getElementById('newPerfBanner').classList.remove('show')">Dismiss</button>
+    </div>
+  </div>
+
+  <!-- KPI Strip -->
+  <div class="kpi-grid">
+    <div class="kpi-card">
+      <div class="kpi-label">Total Performances</div>
+      <div class="kpi-val" id="kpiTotal">0</div>
+      <div class="kpi-sub" id="kpiDateSpan">-</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-label">Peals (5000+)</div>
+      <div class="kpi-val" id="kpiPeals">0</div>
+      <div class="kpi-sub" id="kpiPealsCond">0 conducted</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-label">Quarter Peals (1250-4999)</div>
+      <div class="kpi-val" id="kpiQPs">0</div>
+      <div class="kpi-sub" id="kpiQPsCond">0 conducted</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-label">Conducted (C)</div>
+      <div class="kpi-val" id="kpiConducted">0</div>
+      <div class="kpi-sub" id="kpiOtherCount">0 other performances</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-label">Unique Towers</div>
+      <div class="kpi-val" id="kpiTowers">0</div>
+      <div class="kpi-sub" id="kpiCircledCount">0 circled</div>
+    </div>
+  </div>
+
+  <!-- Global Filter Bar -->
+  <div class="filter-bar">
+    <div class="filter-grid">
+      <div class="filter-group">
+        <label for="fLength">Length</label>
+        <select id="fLength" onchange="applyFilters()">
+          <option value="all">All lengths</option>
+          <option value="peal">Peals (5000+)</option>
+          <option value="qp">Quarter Peals (1250-4999)</option>
+          <option value="other">Other (&lt;1250)</option>
+        </select>
+      </div>
+      <div class="filter-group">
+        <label for="fType">Type of Performance</label>
+        <select id="fType" onchange="applyFilters()">
+          <option value="all">All types</option>
+          <option value="tower">Tower Bells</option>
+          <option value="hand">Handbells</option>
+        </select>
+      </div>
+      <div class="filter-group">
+        <label for="fYear">Year</label>
+        <select id="fYear" onchange="applyFilters()">
+          <option value="all">All years</option>
+        </select>
+      </div>
+      <div class="filter-group">
+        <label for="fTower">Tower</label>
+        <select id="fTower" onchange="applyFilters()">
+          <option value="all">All towers</option>
+        </select>
+      </div>
+      <div class="filter-group">
+        <label for="fAssoc">Association</label>
+        <select id="fAssoc" onchange="applyFilters()">
+          <option value="all">All associations</option>
+        </select>
+      </div>
+      <div class="filter-group">
+        <label for="fRinger">Other Ringer</label>
+        <select id="fRinger" onchange="applyFilters()">
+          <option value="all">Any ringer</option>
+        </select>
+      </div>
+      <div class="filter-group">
+        <label for="fConductor">Conductor</label>
+        <select id="fConductor" onchange="applyFilters()">
+          <option value="all">Any conductor</option>
+        </select>
+      </div>
+      <div class="filter-group">
+        <label for="fBell">Bell Rung</label>
+        <select id="fBell" onchange="applyFilters()">
+          <option value="all">Any bell</option>
+        </select>
+      </div>
+      <div class="filter-group">
+        <label for="fSearch">Search</label>
+        <input type="text" id="fSearch" placeholder="Method, footnote, place..." oninput="applyFilters()">
+      </div>
+    </div>
+    <div class="active-chips" id="activeChips"></div>
+  </div>
+
+  <!-- Navigation Tabs -->
+  <div class="tabs">
+    <button class="tab-btn active" data-tab="overview" onclick="switchTab('overview')">Overview</button>
+    <button class="tab-btn" data-tab="performances" onclick="switchTab('performances')">Performances (<span id="tabPerfCount">0</span>)</button>
+    <button class="tab-btn" data-tab="ringers" onclick="switchTab('ringers')">Ringers &amp; Conductors</button>
+    <button class="tab-btn" data-tab="towers" onclick="switchTab('towers')">Towers &amp; Associations</button>
+    <button class="tab-btn" data-tab="bells" onclick="switchTab('bells')">Bells &amp; Tower Circling</button>
+    <button class="tab-btn" data-tab="yearcircling" onclick="switchTab('yearcircling')">Year Circling</button>
+    <button class="tab-btn" data-tab="towermap" onclick="switchTab('towermap')">Tower Map</button>
+  </div>
+
+  <!-- TAB 1: OVERVIEW -->
+  <div class="tab-panel active" id="tab-overview">
+    <div class="two-col">
+      <div class="card">
+        <div class="card-header">
+          <h2 class="card-title">Performances by Year</h2>
+        </div>
+        <div class="table-wrap">
+          <table id="tblYears">
+            <thead>
+              <tr>
+                <th>Year</th>
+                <th class="num">Total</th>
+                <th class="num">Peals</th>
+                <th class="num">Quarters</th>
+                <th class="num">Other</th>
+                <th class="num">Conducted</th>
+              </tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <h2 class="card-title">Bell Rung</h2>
+          <div>
+            <select id="bellStageFilter" onchange="renderBellRung()">
+              <option value="all">All Stages</option>
+              <option value="5">Doubles (5/6)</option>
+              <option value="6">Minor (6)</option>
+              <option value="7">Triples (7/8)</option>
+              <option value="8">Major (8)</option>
+              <option value="9">Caters (9/10)</option>
+              <option value="10">Royal (10)</option>
+              <option value="11">Cinques (11/12)</option>
+              <option value="12">Maximus (12)</option>
+            </select>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table id="tblBellsOverview">
+            <thead>
+              <tr>
+                <th>Bell</th>
+                <th class="num">Total</th>
+                <th class="num">Peals</th>
+                <th class="num">Quarters</th>
+                <th class="num">Other</th>
+                <th style="width:32%;">Share</th>
+              </tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-header">
+        <h2 class="card-title">Recent Performances</h2>
+        <button class="btn btn-sm" onclick="switchTab('performances')">View All Performances</button>
+      </div>
+      <div id="recentPerfList"></div>
+    </div>
+  </div>
+
+  <!-- TAB 2: PERFORMANCES -->
+  <div class="tab-panel" id="tab-performances">
+    <div class="card" style="padding:10px 16px;">
+      <div style="display:flex;flex-wrap:wrap;justify
